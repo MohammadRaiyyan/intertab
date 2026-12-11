@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    // Written for `window.postMessage`; `BroadcastChannel.postMessage` takes no target origin.
+    "unicorn/require-post-message-target-origin": "off"
+  },
+  "ignorePatterns": ["dist", "coverage"]
+}

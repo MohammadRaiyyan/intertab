@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>intertab</title>
+  </head>
+  <body>
+    <script type="module">
+      import * as intertab from "/dist/index.js";
+
+      const requested = new URLSearchParams(location.search).get("transport") ?? "auto";
+      const channel = intertab.openChannel("e2e", { transport: intertab[`${requested}Transport`] });
+      const received = [];
+
+      channel.subscribe((message, meta) => received.push({ message, from: meta.from }));
+
+      window.tab = {
+        id: intertab.tabId,
+        received,
+        post: (message) => channel.post(message),
+        close: () => channel.close(),
+      };
+    </script>
+  </body>
+</html>

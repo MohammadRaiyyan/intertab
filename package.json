@@ -1,0 +1,80 @@
+{
+  "name": "intertab",
+  "version": "0.1.0",
+  "description": "Tiny, typed messaging between browser tabs. Zero dependencies, framework-agnostic, pluggable transports.",
+  "keywords": [
+    "broadcastchannel",
+    "cross-tab",
+    "localstorage",
+    "messaging",
+    "sync",
+    "tabs",
+    "typescript"
+  ],
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc && tsc -p tsconfig.tools.json",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "test:browser": "pnpm run build && playwright test",
+    "test:mutation": "stryker run",
+    "size": "size-limit",
+    "package:check": "publint --strict && attw --pack . --profile esm-only",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run coverage && pnpm run build && pnpm run package:check && pnpm run size",
+    "changeset": "changeset",
+    "version-packages": "changeset version && oxfmt",
+    "release": "pnpm run check && changeset publish",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@changesets/cli": "^3.1.0",
+    "@playwright/test": "^1.65.2",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^4.11.0",
+    "lefthook": "^2.3.2",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "publint": "^0.3.25",
+    "size-limit": "^14.3.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "size-limit": [
+    {
+      "name": "everything",
+      "path": "dist/index.js",
+      "limit": "1 kB"
+    },
+    {
+      "name": "openChannel only",
+      "path": "dist/index.js",
+      "import": "{ openChannel }",
+      "limit": "1 kB"
+    }
+  ],
+  "packageManager": "pnpm@12.21.0"
+}

@@ -1,0 +1,11 @@
+{
+  // Config files and browser tests run under Node.js. They are checked apart
+  // from `src` so that Node.js globals never become available to the library.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "isolatedDeclarations": false,
+    "declaration": false
+  },
+  "include": ["e2e", "*.config.ts"]
+}
