@@ -15,7 +15,13 @@
     "typescript",
     "web-locks"
   ],
+  "homepage": "https://github.com/MohammadRaiyyan/intertab#readme",
+  "bugs": "https://github.com/MohammadRaiyyan/intertab/issues",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohammadRaiyyan/intertab.git"
+  },
   "files": [
     "dist"
   ],

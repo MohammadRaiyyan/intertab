@@ -1,5 +1,9 @@
 # intertab
 
+[![CI](https://github.com/MohammadRaiyyan/intertab/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadRaiyyan/intertab/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/intertab)](https://www.npmjs.com/package/intertab)
+[![license](https://img.shields.io/npm/l/intertab)](./LICENSE)
+
 Tiny, typed messaging between browser tabs — and the things you build on it: shared state, leader election, request/response.
 
 - **Small.** The core is under 1 kB minified and compressed. Zero dependencies.
@@ -9,21 +13,40 @@ Tiny, typed messaging between browser tabs — and the things you build on it: s
 - **Works where `BroadcastChannel` does not.** Falls back to `localStorage` events, and to a safe no-op on the server or when storage is blocked.
 - **Tree-shakeable.** Every feature beyond the core is a separate import; you ship only what you use.
 
+## Contents
+
+- [Install](#install)
+- [What is in the box](#what-is-in-the-box)
+- [Channels](#channels)
+- [Shared state](#shared-state)
+- [Leader election](#leader-election)
+- [Request and response](#request-and-response)
+- [Transports](#transports)
+- [Recipes](#recipes)
+- [Examples](#examples)
+- [Testing your own code](#testing-your-own-code)
+- [How it works](#how-it-works)
+- [Good to know](#good-to-know)
+- [Browser support](#browser-support)
+- [Developing](#developing)
+
 ## Install
 
 ```sh
 npm install intertab
 ```
 
+The package is ESM-only and ships its own types.
+
 ## What is in the box
 
-| Import             | What it gives you                                              | Size with the core |
+| Import             | What it gives you                                              | Size               |
 | ------------------ | -------------------------------------------------------------- | ------------------ |
 | `intertab`         | `openChannel` — typed messages between tabs                    | 0.65 kB            |
-| `intertab/shared`  | `shareValue` — one value every tab agrees on                   | 0.83 kB            |
-| `intertab/request` | `ask` / `answer` — put a question to the other tabs            | 0.83 kB            |
-| `intertab/leader`  | `electLeader` — exactly one tab does the work                  | 0.16 kB (alone)    |
-| `intertab/window`  | `windowTransport` — reach an iframe or popup on another origin | 0.19 kB (alone)    |
+| `intertab/shared`  | `shareValue` — one value every tab agrees on                   | 0.83 kB, with core |
+| `intertab/request` | `ask` / `answer` — put a question to the other tabs            | 0.83 kB, with core |
+| `intertab/leader`  | `electLeader` — exactly one tab does the work                  | 0.16 kB            |
+| `intertab/window`  | `windowTransport` — reach an iframe or popup on another origin | 0.19 kB            |
 
 Sizes are minified and Brotli-compressed, and are enforced in CI.
 
@@ -50,6 +73,8 @@ unsubscribe();
 session.close();
 ```
 
+Every tab, iframe and worker of the same origin that opens a channel with the same name is on it.
+
 ### Guarding against other builds
 
 Tabs stay open across deploys, so a tab on last week's build may post a message this build cannot read. `accept` drops those before any listener sees them:
@@ -66,8 +91,10 @@ When you change a message's shape, also consider changing the channel's name (`"
 
 | Option      | Default         | Description                                                           |
 | ----------- | --------------- | --------------------------------------------------------------------- |
-| `transport` | `autoTransport` | How messages travel.                                                  |
+| `transport` | `autoTransport` | How messages travel. See [Transports](#transports).                   |
 | `accept`    | accept all      | Returns whether an incoming message is one this build can understand. |
+
+Returns a `Channel<TMessage>`:
 
 | Method                | Description                                                                               |
 | --------------------- | ----------------------------------------------------------------------------------------- |
@@ -77,7 +104,9 @@ When you change a message's shape, also consider changing the channel's name (`"
 
 If a listener throws, the remaining listeners still run and the error is rethrown afterwards (as an `AggregateError` when several throw).
 
-`tabId`, also exported, is the id this context stamps on what it posts. Receivers see it as `meta.from`.
+### `tabId`
+
+The id this context stamps on what it posts. Receivers see it as `meta.from`.
 
 ## Shared state
 
@@ -90,7 +119,7 @@ const theme = shareValue<"light" | "dark">("theme", "light");
 
 theme.get(); // "light"
 theme.set("dark"); // every tab now has "dark"
-theme.subscribe((value) => applyTheme(value)); // here or elsewhere
+theme.subscribe((value) => applyTheme(value)); // called for changes made here or elsewhere
 ```
 
 `get` and `subscribe` are exactly what stores and frameworks expect:
@@ -105,7 +134,25 @@ shared.subscribe((count) => useCounter.setState({ count }));
 useCounter.subscribe((state) => shared.set(state.count));
 ```
 
-When two tabs set the value at the same moment, every tab settles on the same one. The value lives in the open tabs only: once the last tab closes it is gone, so persist it yourself if it must survive.
+The [examples](#examples) show the same binding for Redux, Jotai, Pinia, Solid stores and NgRx.
+
+### `shareValue<TValue>(name, initial, options?)`
+
+| Option      | Default         | Description          |
+| ----------- | --------------- | -------------------- |
+| `transport` | `autoTransport` | How messages travel. |
+
+Returns a `SharedValue<TValue>`:
+
+| Method                | Description                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `get()`               | The current value, as far as this tab knows.                                         |
+| `set(value)`          | Changes the value in every tab. Setting the value it already has does nothing.       |
+| `subscribe(listener)` | Calls `listener(value)` whenever it changes, here or elsewhere. Returns unsubscribe. |
+| `close()`             | Stops following the other tabs.                                                      |
+
+- **Simultaneous writes converge.** When two tabs set the value at the same moment, every tab settles on the same one.
+- **It is not persisted.** The value lives in the open tabs only; once the last tab closes it is gone. Persist it yourself if it must survive.
 
 ## Leader election
 
@@ -121,7 +168,13 @@ const resign = electLeader("live-updates", () => {
 });
 ```
 
-The callback runs when this tab becomes the leader, which may be much later: a waiting tab takes over when the leader closes, crashes or resigns. It is built on the Web Locks API; in a browser without it, every tab leads.
+### `electLeader(name, onElected)`
+
+- `onElected` runs when this tab becomes the leader. That may be much later: a waiting tab takes over when the leader closes, crashes or resigns.
+- `onElected` may return a cleanup function, which runs when this tab resigns.
+- The return value is the function that resigns. A tab that resigns while still waiting is never elected.
+
+It is built on the Web Locks API. In a browser without it, every tab leads, as if the call were not there.
 
 ## Request and response
 
@@ -136,13 +189,24 @@ const token = await ask<void, string>("fresh-token", undefined, { timeout: 500 }
 if (token === undefined) await refreshToken(); // nobody had one
 ```
 
-`ask` resolves with the first reply, or with `undefined` when no tab replies in time — being the only tab open is an ordinary outcome, not an error. A responder returns `undefined` to stay silent and leave the question to another tab.
+### `ask<TRequest, TResponse>(name, request, options?)`
+
+Resolves with the first reply, or with `undefined` when no tab replies in time. Being the only tab open is an ordinary outcome, so it does not reject.
+
+| Option      | Default         | Description                                    |
+| ----------- | --------------- | ---------------------------------------------- |
+| `timeout`   | `1000`          | How long to wait for a reply, in milliseconds. |
+| `transport` | `autoTransport` | How messages travel.                           |
+
+### `answer<TRequest, TResponse>(name, respond, options?)`
+
+Calls `respond(request, { from })` for each question. It may return a value, a promise, or `undefined` to stay silent and leave the question to another tab. Returns the function that stops answering. Takes the same `transport` option.
 
 ## Transports
 
 | Transport                      | Carries messages over                                                      |
 | ------------------------------ | -------------------------------------------------------------------------- |
-| `autoTransport`                | The first of the three below that the environment supports.                |
+| `autoTransport`                | The first of the next three that the environment supports. The default.    |
 | `broadcastChannelTransport`    | The native `BroadcastChannel`. Messages are structured-cloned.             |
 | `storageTransport`             | `storage` events on `localStorage`. Messages must be JSON-friendly.        |
 | `silentTransport`              | Nothing. Useful in tests and anywhere messaging should be turned off.      |
@@ -167,7 +231,9 @@ const host = openChannel<WidgetEvent>("widget", {
 
 `windowTransport` sends only to the origin you name and accepts messages only from that window at that origin.
 
-A transport is one function, so you can write your own for a `SharedWorker`, a WebSocket, or a test:
+### Writing your own
+
+A transport is one function, so a channel can run over a `SharedWorker`, a WebSocket, or a fake in a test:
 
 ```ts
 import type { Transport } from "intertab";
@@ -207,7 +273,7 @@ electLeader("updates", () => {
 });
 ```
 
-**Refresh a token once, not once per tab.** `ask` the other tabs for a fresh token before calling the server (above).
+**Refresh a token once, not once per tab.** `ask` the other tabs for a fresh token before calling the server, as in [Request and response](#request-and-response).
 
 **Invalidate cached data everywhere.** After a mutation, post the affected keys; each tab invalidates its own query cache.
 
@@ -222,7 +288,7 @@ invalidations.post(["todos"]);
 
 ## Examples
 
-Each example is the same small app — a counter in that ecosystem's store, shared across tabs, plus a log of plain messages — and each is run by the same Playwright scenarios in real browser tabs.
+Most examples are the same small app — a counter in that ecosystem's store, shared across tabs, plus a log of plain messages — and all of those are driven by one set of Playwright scenarios in real browser tabs.
 
 | Example                                             | Stack                                                       |
 | --------------------------------------------------- | ----------------------------------------------------------- |
@@ -239,6 +305,21 @@ Each example is the same small app — a counter in that ecosystem's store, shar
 | [`solid-2-store`](./examples/solid-2-store)         | Solid 2, store                                              |
 | [`angular-ngrx`](./examples/angular-ngrx)           | Angular (zoneless), NgRx SignalStore                        |
 
+To try them, clone the repository and run:
+
+```sh
+pnpm install
+pnpm run examples:build
+node e2e/server.mjs
+```
+
+Then open `http://127.0.0.1:4173/examples/react-19-zustand/` (or any name from the table) in two tabs. The Next.js example has its own server:
+
+```sh
+pnpm --filter intertab-example-next-app run build
+pnpm --filter intertab-example-next-app run start   # http://127.0.0.1:4174
+```
+
 ## Testing your own code
 
 In a test, every channel lives in one JavaScript realm, which the library treats as one tab — so a second `openChannel` will not hear the first. To stand in for another tab, post the wire format on a raw `BroadcastChannel`:
@@ -248,19 +329,30 @@ const otherTab = new BroadcastChannel("session");
 otherTab.postMessage({ from: "another-tab", data: { kind: "signed-out" } });
 ```
 
-That wire format, `{ from: string, data: TMessage }`, is stable: tabs running different versions of this library depend on it.
+To hear what your code posts, listen on a raw `BroadcastChannel` the same way and read `event.data.data`.
+
+## How it works
+
+- **The wire format** is `{ from: string, data: TMessage }`: the sender's `tabId` and the message. It is stable, because tabs running different versions of the library depend on it.
+- **Self-filtering** uses that `from`. Each JavaScript context generates one `tabId` when the library loads, and drops any packet carrying its own. This is why two channels in the same tab do not hear each other, where two raw `BroadcastChannel` objects would.
+- **Transport selection** happens when a channel opens: `BroadcastChannel` if present; otherwise `localStorage` events, where a write followed by an immediate removal reaches the other tabs and leaves nothing behind; otherwise nothing.
+- **Shared values** order every write by a version number and, for ties, the author's `tabId`. Every tab applies the same rule, so they converge without a coordinator.
+- **Leadership** is a Web Lock held for as long as the tab leads. The browser releases it when the tab goes away, which is what makes takeover reliable even after a crash.
 
 ## Good to know
 
 - **Keep messages JSON-friendly** if you support browsers that need the storage fallback. `Date`, `Map` and friends survive `BroadcastChannel` but not `localStorage`.
 - **Same origin only**, except through `windowTransport`. The browser scopes `BroadcastChannel` and `localStorage` to the origin.
 - **Server rendering is safe.** Opening a channel or a shared value at module scope on the server does not throw and does not keep the process alive. Call `electLeader` from client code only.
+- **Delivery is best-effort.** A message reaches the tabs that are open and listening when it is posted. For state a later tab must see, use `shareValue`.
 
 ## Browser support
 
-Every browser with `BroadcastChannel` (Chrome 54, Firefox 38, Safari 15.4) natively, and older ones through the storage fallback. Leader election needs Web Locks (Chrome 69, Firefox 96, Safari 15.4). The published code is ES2022 and ESM-only.
+Every browser with `BroadcastChannel` (Chrome 54, Firefox 38, Safari 15.4) natively, and older ones through the storage fallback. Leader election needs Web Locks (Chrome 69, Firefox 96, Safari 15.4). The published code is ES2022.
 
-## Contributing
+## Developing
+
+Requires Node.js 22.12 or newer and pnpm 12.
 
 ```sh
 pnpm install
@@ -270,7 +362,31 @@ pnpm run test:next      # the Next.js example
 pnpm run test:mutation  # every mutation of the source must be caught by a test
 ```
 
-Changes that affect users need a changeset: run `pnpm changeset` and commit the file it creates. Merging the "Version Packages" pull request that follows publishes the release.
+### Layout
+
+| Path        | Contents                                                                  |
+| ----------- | ------------------------------------------------------------------------- |
+| `src/`      | The library. One file per entry point, plus the shared core.              |
+| `test/`     | Unit, integration, type-level and property-based tests (Vitest).          |
+| `e2e/`      | Real-browser tests (Playwright) and the small server that hosts them.     |
+| `examples/` | One workspace package per framework and store. See [Examples](#examples). |
+| `.github/`  | CI and release workflows.                                                 |
+
+### How it is tested
+
+| Kind                 | Tool           | What it establishes                                                               |
+| -------------------- | -------------- | --------------------------------------------------------------------------------- |
+| Unit and integration | Vitest         | Behaviour of every module, at 100% statement, branch, function and line coverage. |
+| Type-level           | `expectTypeOf` | The public types accept and reject what they should.                              |
+| Property-based       | fast-check     | Ordering, convergence and robustness hold for generated inputs.                   |
+| Mutation             | Stryker        | Every change to the source is caught by a test; the threshold is 100%.            |
+| Real browsers        | Playwright     | Actual tabs, in three engines, against the built package and every example.       |
+| Package              | publint, attw  | The published files and types resolve correctly.                                  |
+| Size                 | size-limit     | Each entry point stays within its budget, and tree-shaking keeps working.         |
+
+### Releasing
+
+Changes that affect users need a changeset: run `pnpm changeset` and commit the file it creates. On `main`, a workflow gathers pending changesets into a "Version Packages" pull request; merging that pull request publishes to npm and creates the GitHub release.
 
 ## License
 
