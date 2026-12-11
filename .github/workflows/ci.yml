@@ -45,10 +45,36 @@ jobs:
 
       - run: pnpm run coverage
 
+  playwright:
+    name: Resolve the Playwright version
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The container image below must match the installed Playwright exactly,
+      # so its tag is read from the lockfile instead of being written twice.
+      - id: read
+        run: |
+          version=$(sed -n "s/^  '@playwright\/test@\([0-9.]*\)':\$/\1/p" pnpm-lock.yaml | head -1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   browser:
     name: Real tabs in ${{ matrix.browser }}
+    needs: playwright
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    # Playwright's own image ships every browser with its system libraries,
+    # which saves installing them on each run.
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
+    env:
+      HOME: /root # Firefox refuses to start when HOME is not the user's own
     strategy:
       fail-fast: false
       matrix:
@@ -60,24 +86,25 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
-
       # Builds the package and every framework example, then runs the core,
       # feature, example and dashboard-flow specs in this browser.
       - run: pnpm run test:browser --project=${{ matrix.browser }}
 
   next:
     name: Next.js example
+    needs: playwright
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
+    env:
+      HOME: /root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: ./.github/actions/setup
-
-      - run: pnpm exec playwright install --with-deps chromium
 
       - run: pnpm run test:next
 
