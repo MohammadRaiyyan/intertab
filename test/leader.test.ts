@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { electLeader } from "../src/leader.ts";
+import { createLocks } from "./support/locks.ts";
 
 const resignations: Array<() => void> = [];
 let elections = 0;
 
-/** A name no other test uses, since the locks are real and process-wide. */
 function uniqueName(): string {
   elections += 1;
 
@@ -24,6 +24,10 @@ async function heldLocks(): Promise<Array<string | undefined>> {
 
   return held.map((lock) => lock.name);
 }
+
+beforeEach(() => {
+  vi.stubGlobal("navigator", { locks: createLocks() });
+});
 
 afterEach(() => {
   for (const resign of resignations.splice(0)) resign();

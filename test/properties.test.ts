@@ -99,6 +99,7 @@ describe("properties", () => {
         const events = new EventTarget();
         const items = new Map<string, string>();
         const storage = {
+          getItem: (key: string): string | null => items.get(key) ?? null,
           setItem: (key: string, value: string): void => {
             items.set(key, value);
             // The browser tells the other tabs about the write.

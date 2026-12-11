@@ -53,6 +53,9 @@ export const storageTransport: Transport = (name, receive) => {
     receive(packet);
   };
 
+  // WebKit delivers storage events only to a document that has read from the
+  // storage area, so a tab that only ever listens must read once to be heard.
+  storage.getItem(key);
   globalThis.addEventListener("storage", onStorage);
 
   return {
