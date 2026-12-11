@@ -1,0 +1,8 @@
+{
+  "name": "intertab-example-vanilla",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "intertab": "workspace:*"
+  }
+}

@@ -1,3 +1,4 @@
+import { notify } from "./notify.ts";
 import { tabId } from "./tab-id.ts";
 import { autoTransport, type Transport } from "./transport.ts";
 
@@ -20,6 +21,12 @@ export interface Channel<TMessage> {
 export interface ChannelOptions {
   /** How messages travel. Defaults to `autoTransport`. */
   transport?: Transport;
+  /**
+   * Decides whether an incoming message is one this build understands.
+   * Messages it rejects are dropped before any listener sees them, which is
+   * how a tab protects itself from tabs still running an older build.
+   */
+  accept?: (message: unknown) => boolean;
 }
 
 interface Packet {
@@ -34,8 +41,7 @@ interface Packet {
  * delivered to any channel in this tab, whichever instance posted them.
  *
  * `TMessage` describes what this build posts. A tab still running an older
- * build may post something else, so validate in the listener when the message
- * shape has changed between releases.
+ * build may post something else; pass `accept` to drop what you cannot read.
  */
 export function openChannel<TMessage>(
   name: string,
@@ -43,12 +49,14 @@ export function openChannel<TMessage>(
 ): Channel<TMessage> {
   const listeners = new Set<Listener<TMessage>>();
   const transport = options.transport ?? autoTransport;
+  const accept = options.accept;
   let open = true;
 
   const connection = transport(name, (packet) => {
     if (!open || !isPacket(packet) || packet.from === tabId) return;
+    if (accept !== undefined && !accept(packet.data)) return;
 
-    notify([...listeners], packet.data as TMessage, { from: packet.from });
+    notify(listeners, packet.data as TMessage, { from: packet.from });
   });
 
   return {
@@ -78,27 +86,4 @@ function isPacket(value: unknown): value is Packet {
   return (
     typeof value === "object" && value !== null && "from" in value && typeof value.from === "string"
   );
-}
-
-/** Runs every listener even when one throws, then surfaces what was thrown. */
-function notify<TMessage>(
-  listeners: Listener<TMessage>[],
-  message: TMessage,
-  meta: MessageMeta,
-): void {
-  const errors: unknown[] = [];
-
-  for (const listener of listeners) {
-    try {
-      listener(message, meta);
-    } catch (error) {
-      errors.push(error);
-    }
-  }
-
-  if (errors.length === 0) return;
-
-  throw errors.length === 1
-    ? errors[0]
-    : new AggregateError(errors, "Several channel listeners threw.");
 }

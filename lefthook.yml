@@ -11,6 +11,6 @@ pre-commit:
 pre-push:
   jobs:
     - name: typecheck
-      run: pnpm run typecheck
+      run: pnpm run build && pnpm run typecheck
     - name: test
       run: pnpm run coverage

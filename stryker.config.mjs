@@ -11,5 +11,5 @@ export default {
   // Stryker rewrites tsconfig paths through the TypeScript 6 JavaScript API,
   // which TypeScript 7 does not ship. Nothing here points outside the sandbox,
   // so the files are left out of it and the rewrite never runs.
-  ignorePatterns: ["tsconfig*.json", "dist", "coverage", "e2e"],
+  ignorePatterns: ["tsconfig*.json", "dist", "coverage", "e2e", "examples"],
 };

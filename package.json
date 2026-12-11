@@ -1,15 +1,19 @@
 {
   "name": "intertab",
   "version": "0.1.0",
-  "description": "Tiny, typed messaging between browser tabs. Zero dependencies, framework-agnostic, pluggable transports.",
+  "description": "Tiny, typed messaging between browser tabs: channels, shared state, leader election and request/response. Zero dependencies, framework-agnostic.",
   "keywords": [
     "broadcastchannel",
     "cross-tab",
+    "iframe",
+    "leader-election",
     "localstorage",
     "messaging",
+    "state",
     "sync",
     "tabs",
-    "typescript"
+    "typescript",
+    "web-locks"
   ],
   "license": "MIT",
   "files": [
@@ -22,24 +26,42 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./leader": {
+      "types": "./dist/leader.d.ts",
+      "default": "./dist/leader.js"
+    },
+    "./request": {
+      "types": "./dist/request.d.ts",
+      "default": "./dist/request.js"
+    },
+    "./shared": {
+      "types": "./dist/shared.d.ts",
+      "default": "./dist/shared.js"
+    },
+    "./window": {
+      "types": "./dist/window.d.ts",
+      "default": "./dist/window.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "typecheck": "tsc && tsc -p tsconfig.tools.json",
+    "build": "tsdown",
+    "examples:build": "pnpm run build && node examples/build.mjs",
+    "typecheck": "tsc && tsc -p tsconfig.tools.json && tsc -p tsconfig.examples.json",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "test:browser": "pnpm run build && playwright test",
+    "test:browser": "pnpm run examples:build && playwright test",
+    "test:next": "pnpm run build && pnpm --filter intertab-example-next-app run build && playwright test --config playwright.next.config.ts",
     "test:mutation": "stryker run",
     "size": "size-limit",
     "package:check": "publint --strict && attw --pack . --profile esm-only",
-    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run coverage && pnpm run build && pnpm run package:check && pnpm run size",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run build && pnpm run typecheck && pnpm run coverage && pnpm run package:check && pnpm run size",
     "changeset": "changeset",
     "version-packages": "changeset version && oxfmt",
     "release": "pnpm run check && changeset publish",
@@ -60,20 +82,54 @@
     "oxlint": "^1.97.0",
     "publint": "^0.3.25",
     "size-limit": "^14.3.0",
+    "tsdown": "^0.23.10",
     "typescript": "^7.0.2",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "size-limit": [
     {
-      "name": "everything",
+      "name": "intertab",
       "path": "dist/index.js",
       "limit": "1 kB"
     },
     {
-      "name": "openChannel only",
+      "name": "tree-shaking: { openChannel }",
       "path": "dist/index.js",
       "import": "{ openChannel }",
       "limit": "1 kB"
+    },
+    {
+      "name": "tree-shaking: { silentTransport }",
+      "path": "dist/index.js",
+      "import": "{ silentTransport }",
+      "limit": "60 B"
+    },
+    {
+      "name": "tree-shaking: { tabId }",
+      "path": "dist/index.js",
+      "import": "{ tabId }",
+      "limit": "120 B"
+    },
+    {
+      "name": "intertab/shared",
+      "path": "dist/shared.js",
+      "limit": "1.2 kB"
+    },
+    {
+      "name": "intertab/request",
+      "path": "dist/request.js",
+      "limit": "1.2 kB"
+    },
+    {
+      "name": "intertab/leader",
+      "path": "dist/leader.js",
+      "limit": "300 B"
+    },
+    {
+      "name": "intertab/window",
+      "path": "dist/window.js",
+      "limit": "300 B"
     }
   ],
   "packageManager": "pnpm@12.21.0"

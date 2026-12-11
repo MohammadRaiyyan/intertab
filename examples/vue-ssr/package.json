@@ -1,0 +1,9 @@
+{
+  "name": "intertab-example-vue-ssr",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "intertab": "workspace:*",
+    "vue": "^3.5.47"
+  }
+}

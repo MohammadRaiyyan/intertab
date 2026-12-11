@@ -6,3 +6,6 @@ coverage
 reports
 test-results
 playwright-report
+examples/.built
+.next
+next-env.d.ts

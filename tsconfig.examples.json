@@ -1,0 +1,12 @@
+{
+  // The examples are applications, not the library: they resolve `intertab`
+  // through its published entry points, so build the package before checking.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "isolatedDeclarations": false,
+    "declaration": false
+  },
+  "include": ["examples/*/main.ts", "examples/*/server.ts"]
+}
