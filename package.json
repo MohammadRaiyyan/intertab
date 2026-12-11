@@ -1,7 +1,7 @@
 {
   "name": "intertab",
   "version": "0.1.0",
-  "description": "Tiny, typed messaging between browser tabs: channels, shared state, leader election and request/response. Zero dependencies, framework-agnostic.",
+  "description": "Tiny, typed messaging between browser tabs: channels, shared state, leader election, locks and request/response. Zero dependencies, framework-agnostic.",
   "keywords": [
     "broadcastchannel",
     "cross-tab",
@@ -35,6 +35,10 @@
     "./leader": {
       "types": "./dist/leader.d.ts",
       "default": "./dist/leader.js"
+    },
+    "./lock": {
+      "types": "./dist/lock.d.ts",
+      "default": "./dist/lock.js"
     },
     "./request": {
       "types": "./dist/request.d.ts",
@@ -131,6 +135,11 @@
       "name": "intertab/leader",
       "path": "dist/leader.js",
       "limit": "300 B"
+    },
+    {
+      "name": "intertab/lock",
+      "path": "dist/lock.js",
+      "limit": "200 B"
     },
     {
       "name": "intertab/window",

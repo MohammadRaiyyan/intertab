@@ -16,6 +16,16 @@ function share(tab: Tab, initial = "initial"): SharedValue<string> {
   return value;
 }
 
+function persisted(tab: Tab, initial = "initial"): SharedValue<string> {
+  const value = tab.shared.shareValue("theme", initial, {
+    transport: network.transport,
+    persist: true,
+  });
+  opened.push(value);
+
+  return value;
+}
+
 beforeEach(async () => {
   network = createNetwork();
   [here, there, later] = (await openTabs(3)) as [Tab, Tab, Tab];
@@ -237,5 +247,143 @@ describe("shareValue", () => {
 
     expect(() => network.inject({ from: "another-tab", data })).not.toThrow();
     expect(theme.get()).toBe("initial");
+  });
+
+  describe("with persist", () => {
+    let items: Map<string, string>;
+
+    const kept = (): unknown => JSON.parse(items.get("intertab-value:theme") ?? "null");
+
+    beforeEach(() => {
+      items = new Map();
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string): string | null => items.get(key) ?? null,
+        setItem: (key: string, value: string): void => {
+          items.set(key, value);
+        },
+      });
+    });
+
+    it("keeps nothing until the value is set", () => {
+      persisted(here);
+
+      expect(items.size).toBe(0);
+    });
+
+    it("keeps the value, its version and its author when set", () => {
+      persisted(here).set("dark");
+
+      expect(kept()).toEqual({ kind: "value", value: "dark", version: 1, author: here.core.tabId });
+    });
+
+    it("starts from the kept value once every tab has closed", () => {
+      const first = persisted(here);
+      first.set("dark");
+      first.close();
+
+      expect(persisted(later, "its own initial").get()).toBe("dark");
+    });
+
+    it("carries on from the kept version, and gives the kept value to newcomers", () => {
+      const first = persisted(here);
+      first.set("dark");
+      first.close();
+      const reopened = persisted(there);
+
+      expect(share(later).get()).toBe("dark");
+      expect(network.sent.at(-1)).toEqual({
+        from: there.core.tabId,
+        data: { kind: "value", value: "dark", version: 1, author: here.core.tabId },
+      });
+
+      reopened.set("sepia");
+
+      expect(kept()).toEqual({
+        kind: "value",
+        value: "sepia",
+        version: 2,
+        author: there.core.tabId,
+      });
+    });
+
+    it("keeps a value set in another tab", () => {
+      persisted(here);
+      share(there).set("dark");
+
+      expect(kept()).toEqual({
+        kind: "value",
+        value: "dark",
+        version: 1,
+        author: there.core.tabId,
+      });
+    });
+
+    it("keeps the value every tab settled on when two set it at once", () => {
+      const local = persisted(here);
+      const remote = persisted(there);
+
+      network.hold();
+      local.set("from here");
+      remote.set("from there");
+      network.flush();
+
+      expect((kept() as { value: string }).value).toBe(local.get());
+      expect(remote.get()).toBe(local.get());
+    });
+
+    it("does not start from a kept value without the option", () => {
+      const first = persisted(here);
+      first.set("dark");
+      first.close();
+
+      expect(share(later).get()).toBe("initial");
+    });
+
+    it("keeps nothing without the option", () => {
+      share(here).set("dark");
+
+      expect(items.size).toBe(0);
+    });
+
+    it("keeps nothing when the option is off", () => {
+      const value = here.shared.shareValue("theme", "initial", {
+        transport: network.transport,
+        persist: false,
+      });
+      opened.push(value);
+      items.set(
+        "intertab-value:theme",
+        JSON.stringify({ kind: "value", value: "kept", version: 3, author: "z" }),
+      );
+
+      value.set("dark");
+
+      expect(value.get()).toBe("dark");
+      expect((kept() as { value: string }).value).toBe("kept");
+    });
+
+    it.each([
+      ["text that is not JSON", "{not json"],
+      ["JSON of another shape", JSON.stringify({ value: "x" })],
+      ["a greeting rather than a value", JSON.stringify({ kind: "hello" })],
+      ["a value with no version", JSON.stringify({ kind: "value", value: "x", author: "z" })],
+    ])("starts from the initial value when storage holds %s", (_label, raw) => {
+      items.set("intertab-value:theme", raw);
+
+      expect(persisted(here).get()).toBe("initial");
+    });
+
+    it("shares the value as usual when storage is blocked", () => {
+      const blocked = vi.fn<() => never>(() => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      });
+      Object.defineProperty(globalThis, "localStorage", { get: blocked, configurable: true });
+      const local = persisted(here);
+      const remote = share(there);
+
+      expect(() => local.set("dark")).not.toThrow();
+      expect(remote.get()).toBe("dark");
+      expect(blocked).toHaveBeenCalled();
+    });
   });
 });

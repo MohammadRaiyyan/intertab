@@ -4,7 +4,7 @@
 [![npm](https://img.shields.io/npm/v/intertab)](https://www.npmjs.com/package/intertab)
 [![license](https://img.shields.io/npm/l/intertab)](./LICENSE)
 
-Tiny, typed messaging between browser tabs — and the things you build on it: shared state, leader election, request/response.
+Tiny, typed messaging between browser tabs — and the things you build on it: shared state, leader election, locks, request/response.
 
 - **Small.** The core is under 1 kB minified and compressed. Zero dependencies.
 - **Typed.** One generic describes every message on a channel.
@@ -20,6 +20,7 @@ Tiny, typed messaging between browser tabs — and the things you build on it: s
 - [Channels](#channels)
 - [Shared state](#shared-state)
 - [Leader election](#leader-election)
+- [Locks](#locks)
 - [Request and response](#request-and-response)
 - [Transports](#transports)
 - [Recipes](#recipes)
@@ -40,13 +41,14 @@ The package is ESM-only and ships its own types.
 
 ## What is in the box
 
-| Import             | What it gives you                                              | Size               |
-| ------------------ | -------------------------------------------------------------- | ------------------ |
-| `intertab`         | `openChannel` — typed messages between tabs                    | 0.65 kB            |
-| `intertab/shared`  | `shareValue` — one value every tab agrees on                   | 0.83 kB, with core |
-| `intertab/request` | `ask` / `answer` — put a question to the other tabs            | 0.83 kB, with core |
-| `intertab/leader`  | `electLeader` — exactly one tab does the work                  | 0.16 kB            |
-| `intertab/window`  | `windowTransport` — reach an iframe or popup on another origin | 0.19 kB            |
+| Import             | What it gives you                                                  | Size               |
+| ------------------ | ------------------------------------------------------------------ | ------------------ |
+| `intertab`         | `openChannel` — typed messages between tabs                        | 0.66 kB            |
+| `intertab/shared`  | `shareValue` — one value every tab agrees on, optionally persisted | 0.98 kB, with core |
+| `intertab/request` | `ask` / `answer` — put a question to the other tabs                | 0.84 kB, with core |
+| `intertab/lock`    | `runExclusive` — tabs take turns at a task                         | 0.09 kB            |
+| `intertab/leader`  | `electLeader` — exactly one tab does the work                      | 0.16 kB            |
+| `intertab/window`  | `windowTransport` — reach an iframe or popup on another origin     | 0.19 kB            |
 
 Sizes are minified and Brotli-compressed, and are enforced in CI.
 
@@ -122,6 +124,12 @@ theme.set("dark"); // every tab now has "dark"
 theme.subscribe((value) => applyTheme(value)); // called for changes made here or elsewhere
 ```
 
+Add `persist` and the value also outlives the last tab — a cart, a draft, a preference:
+
+```ts
+const cart = shareValue<CartItem[]>("cart", [], { persist: true });
+```
+
 `get` and `subscribe` are exactly what stores and frameworks expect:
 
 ```ts
@@ -138,9 +146,10 @@ The [examples](#examples) show the same binding for Redux, Jotai, Pinia, Solid s
 
 ### `shareValue<TValue>(name, initial, options?)`
 
-| Option      | Default         | Description          |
-| ----------- | --------------- | -------------------- |
-| `transport` | `autoTransport` | How messages travel. |
+| Option      | Default         | Description                                                                                           |
+| ----------- | --------------- | ----------------------------------------------------------------------------------------------------- |
+| `transport` | `autoTransport` | How messages travel.                                                                                  |
+| `persist`   | `false`         | Keeps the value in `localStorage`, so it outlives the last tab. The value must then be JSON-friendly. |
 
 Returns a `SharedValue<TValue>`:
 
@@ -152,7 +161,7 @@ Returns a `SharedValue<TValue>`:
 | `close()`             | Stops following the other tabs.                                                      |
 
 - **Simultaneous writes converge.** When two tabs set the value at the same moment, every tab settles on the same one.
-- **It is not persisted.** The value lives in the open tabs only; once the last tab closes it is gone. Persist it yourself if it must survive.
+- **Without `persist`, it lives in the open tabs only.** Once the last tab closes it is gone. With `persist`, every tab stores the value it settles on, so storage converges with the tabs; where storage is blocked the value is still shared, just not kept.
 
 ## Leader election
 
@@ -175,6 +184,37 @@ const resign = electLeader("live-updates", () => {
 - The return value is the function that resigns. A tab that resigns while still waiting is never elected.
 
 It is built on the Web Locks API. In a browser without it, every tab leads, as if the call were not there.
+
+## Locks
+
+Stops tabs doing the same work at the same time: they take turns, and each runs its own task.
+
+```ts
+import { runExclusive } from "intertab/lock";
+
+await runExclusive("outbox", async () => {
+  const pending = await readOutbox();
+  await send(pending);
+  await clearOutbox();
+});
+```
+
+To do something **once** rather than once per tab, look again after getting the lock — the tab before you may have just done it. This is how to refresh a token that expires in five tabs at the same instant:
+
+```ts
+const token = await runExclusive("refresh-token", async () => {
+  const stored = readToken();
+  if (isFresh(stored)) return stored; // another tab refreshed it while this one waited
+
+  return refreshToken();
+});
+```
+
+### `runExclusive<TResult>(name, task)`
+
+Runs `task` while no other tab is running a task under the same `name`, and resolves or rejects with whatever `task` does. A failing task releases the lock, so the next tab still gets its turn.
+
+It rests on the Web Locks API. In a browser without it, the task simply runs.
 
 ## Request and response
 
@@ -273,7 +313,9 @@ electLeader("updates", () => {
 });
 ```
 
-**Refresh a token once, not once per tab.** `ask` the other tabs for a fresh token before calling the server, as in [Request and response](#request-and-response).
+**Refresh a token once, not once per tab.** `runExclusive` with a second look, as in [Locks](#locks).
+
+**Borrow what another tab already has.** `ask` the other tabs before calling the server, as in [Request and response](#request-and-response).
 
 **Invalidate cached data everywhere.** After a mutation, post the affected keys; each tab invalidates its own query cache.
 
@@ -284,7 +326,7 @@ invalidations.subscribe((queryKey) => queryClient.invalidateQueries({ queryKey }
 invalidations.post(["todos"]);
 ```
 
-**Keep a cart, a theme or a draft in step.** `shareValue`, bound to whatever store you already use.
+**Keep a cart, a theme or a draft in step.** `shareValue`, bound to whatever store you already use — with `persist` if it should still be there tomorrow.
 
 ## Examples
 
@@ -305,7 +347,7 @@ Most examples are the same small app — a counter in that ecosystem's store, sh
 | [`solid-2-store`](./examples/solid-2-store)         | Solid 2, store                                              |
 | [`angular-ngrx`](./examples/angular-ngrx)           | Angular (zoneless), NgRx SignalStore                        |
 
-To try them, clone the repository and run:
+[`examples/README.md`](./examples/README.md) explains what each one shows and how to add another. To try them, clone the repository and run:
 
 ```sh
 pnpm install
@@ -337,6 +379,7 @@ To hear what your code posts, listen on a raw `BroadcastChannel` the same way an
 - **Self-filtering** uses that `from`. Each JavaScript context generates one `tabId` when the library loads, and drops any packet carrying its own. This is why two channels in the same tab do not hear each other, where two raw `BroadcastChannel` objects would.
 - **Transport selection** happens when a channel opens: `BroadcastChannel` if present; otherwise `localStorage` events, where a write followed by an immediate removal reaches the other tabs and leaves nothing behind; otherwise nothing.
 - **Shared values** order every write by a version number and, for ties, the author's `tabId`. Every tab applies the same rule, so they converge without a coordinator.
+- **Persisted values** are stored with their version and author, so a tab that starts from storage takes part in the same ordering as the tabs already open.
 - **Leadership** is a Web Lock held for as long as the tab leads. The browser releases it when the tab goes away, which is what makes takeover reliable even after a crash.
 
 ## Good to know
@@ -348,7 +391,7 @@ To hear what your code posts, listen on a raw `BroadcastChannel` the same way an
 
 ## Browser support
 
-Every browser with `BroadcastChannel` (Chrome 54, Firefox 38, Safari 15.4) natively, and older ones through the storage fallback. Leader election needs Web Locks (Chrome 69, Firefox 96, Safari 15.4). The published code is ES2022.
+Every browser with `BroadcastChannel` (Chrome 54, Firefox 38, Safari 15.4) natively, and older ones through the storage fallback. Leader election and locks need Web Locks (Chrome 69, Firefox 96, Safari 15.4); without it they degrade to running everywhere. The published code is ES2022.
 
 ## Developing
 

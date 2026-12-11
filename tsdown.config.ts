@@ -1,7 +1,14 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/leader.ts", "src/request.ts", "src/shared.ts", "src/window.ts"],
+  entry: [
+    "src/index.ts",
+    "src/leader.ts",
+    "src/lock.ts",
+    "src/request.ts",
+    "src/shared.ts",
+    "src/window.ts",
+  ],
   format: "esm",
   platform: "browser",
   target: "es2022",

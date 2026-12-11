@@ -5,6 +5,7 @@ declare global {
     lab: {
       core: typeof import("../src/index.ts");
       leader: typeof import("../src/leader.ts");
+      lock: typeof import("../src/lock.ts");
       request: typeof import("../src/request.ts");
       shared: typeof import("../src/shared.ts");
       frames: typeof import("../src/window.ts");
@@ -171,5 +172,99 @@ test.describe("window transport", () => {
     await expect
       .poll(() => page.evaluate(() => window.lab.state.received))
       .toEqual(["from the frame"]);
+  });
+});
+
+test.describe("persisted shared value", () => {
+  test("outlives the last tab", async ({ context }) => {
+    const first = await openLab(context);
+    await first.evaluate(() => {
+      window.lab.shared.shareValue("cart", "empty", { persist: true }).set("three items");
+    });
+    await first.close();
+    expect(context.pages()).toHaveLength(0);
+
+    const reopened = await openLab(context);
+    const value = await reopened.evaluate(() =>
+      window.lab.shared.shareValue("cart", "empty", { persist: true }).get(),
+    );
+
+    expect(value).toBe("three items");
+  });
+
+  test("reaches a tab that does not persist, opened after every writer closed", async ({
+    context,
+  }) => {
+    const writer = await openLab(context);
+    await writer.evaluate(() => {
+      window.lab.shared.shareValue("cart", "empty", { persist: true }).set("three items");
+    });
+    await writer.close();
+    const keeper = await openLab(context);
+    await keeper.evaluate(() => {
+      window.lab.state.cart = window.lab.shared.shareValue("cart", "empty", { persist: true });
+    });
+
+    const newcomer = await openLab(context);
+    await newcomer.evaluate(() => {
+      window.lab.state.cart = window.lab.shared.shareValue("cart", "empty");
+    });
+
+    await expect
+      .poll(() => newcomer.evaluate(() => (window.lab.state.cart as { get: () => string }).get()))
+      .toBe("three items");
+  });
+});
+
+test.describe("locks", () => {
+  test("tasks under one name never overlap, across tabs", async ({ context }) => {
+    const tabs = await Promise.all([openLab(context), openLab(context), openLab(context)]);
+
+    // Each task reads a counter, waits, and writes it back incremented: the
+    // classic lost update, unless the tasks really do take turns.
+    await Promise.all(
+      tabs.map((tab) =>
+        tab.evaluate(() =>
+          window.lab.lock.runExclusive("counter", async () => {
+            const before = Number(localStorage.getItem("counter") ?? 0);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            localStorage.setItem("counter", String(before + 1));
+          }),
+        ),
+      ),
+    );
+
+    expect(await tabs[0]?.evaluate(() => localStorage.getItem("counter"))).toBe("3");
+  });
+
+  test("work guarded by a check runs once, however many tabs ask at the same moment", async ({
+    context,
+  }) => {
+    const tabs = await Promise.all([openLab(context), openLab(context), openLab(context)]);
+
+    // The token-refresh pattern: take the lock, look again, and only then work.
+    const tokens = await Promise.all(
+      tabs.map((tab) =>
+        tab.evaluate(() =>
+          window.lab.lock.runExclusive("refresh", async () => {
+            const fresh = localStorage.getItem("token");
+            if (fresh !== null) return fresh;
+
+            localStorage.setItem(
+              "refreshes",
+              String(Number(localStorage.getItem("refreshes")) + 1),
+            );
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            const token = `token from ${window.lab.core.tabId}`;
+            localStorage.setItem("token", token);
+
+            return token;
+          }),
+        ),
+      ),
+    );
+
+    expect(new Set(tokens).size).toBe(1);
+    expect(await tabs[0]?.evaluate(() => localStorage.getItem("refreshes"))).toBe("1");
   });
 });

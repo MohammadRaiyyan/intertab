@@ -13,9 +13,26 @@ export interface SharedValue<TValue> {
   close: () => void;
 }
 
-export type SharedValueOptions = Pick<ChannelOptions, "transport">;
+export interface SharedValueOptions extends Pick<ChannelOptions, "transport"> {
+  /**
+   * Keeps the value in `localStorage`, so it outlives the last tab. The value
+   * must then be JSON-friendly. Where storage is unavailable the value is
+   * shared as usual, just not kept.
+   */
+  persist?: boolean;
+}
 
-type Sync = { kind: "hello" } | { kind: "value"; value: unknown; version: number; author: string };
+/** A value with the version and author that order it against other writes. */
+interface Written {
+  kind: "value";
+  value: unknown;
+  version: number;
+  author: string;
+}
+
+type Sync = { kind: "hello" } | Written;
+
+const STORAGE_PREFIX = "intertab-value:";
 
 /**
  * A value every tab agrees on. A tab that opens later asks the others and
@@ -23,7 +40,7 @@ type Sync = { kind: "hello" } | { kind: "value"; value: unknown; version: number
  *
  * `get` and `subscribe` fit `useSyncExternalStore` and its equivalents in
  * other frameworks as they are. The value lives in the open tabs only: once
- * the last one closes it is gone, so persist it yourself if it must survive.
+ * the last one closes it is gone, unless `persist` is set.
  *
  * When two tabs set it at the same moment, every tab settles on the same one.
  */
@@ -34,16 +51,26 @@ export function shareValue<TValue>(
 ): SharedValue<TValue> {
   const listeners = new Set<(value: TValue) => void>();
   const channel = openChannel<Sync>(name, { ...options, accept: isSync });
-  let value = initial;
-  // A version and its author order every write the same way in every tab.
-  let version = 0;
-  let author = tabId;
+  const persist = options.persist === true;
+  const storageKey = STORAGE_PREFIX + name;
+  const kept = persist ? readKept(storageKey) : undefined;
 
-  const announce = (): void => channel.post({ kind: "value", value, version, author });
+  let value = kept === undefined ? initial : (kept.value as TValue);
+  // A version and its author order every write the same way in every tab.
+  let version = kept?.version ?? 0;
+  let author = kept?.author ?? tabId;
+
+  const written = (): Written => ({ kind: "value", value, version, author });
+
+  /** Every tab keeps the write it settles on, so storage settles with them. */
+  const settle = (): void => {
+    if (persist) keep(storageKey, written());
+    notify(listeners, value);
+  };
 
   channel.subscribe((message) => {
     if (message.kind === "hello") {
-      if (version > 0) announce();
+      if (version > 0) channel.post(written());
       return;
     }
 
@@ -54,7 +81,7 @@ export function shareValue<TValue>(
     value = message.value as TValue;
     version = message.version;
     author = message.author;
-    notify(listeners, value);
+    settle();
   });
 
   channel.post({ kind: "hello" });
@@ -67,8 +94,8 @@ export function shareValue<TValue>(
       value = next;
       version += 1;
       author = tabId;
-      announce();
-      notify(listeners, value);
+      channel.post(written());
+      settle();
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -79,6 +106,27 @@ export function shareValue<TValue>(
     },
     close: channel.close,
   };
+}
+
+function readKept(key: string): Written | undefined {
+  try {
+    // A missing item is `null`, which `JSON.parse` reads as the JSON null.
+    const kept: unknown = JSON.parse(globalThis.localStorage.getItem(key) as string);
+
+    if (isSync(kept) && (kept as Sync).kind === "value") return kept as Written;
+  } catch {
+    // Storage is blocked or absent, or holds something that is not ours.
+  }
+
+  return undefined;
+}
+
+function keep(key: string, written: Written): void {
+  try {
+    globalThis.localStorage.setItem(key, JSON.stringify(written));
+  } catch {
+    // Storage is blocked, absent or full: the value is still shared, just not kept.
+  }
 }
 
 function isSync(message: unknown): boolean {
