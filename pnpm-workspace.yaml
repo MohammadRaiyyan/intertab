@@ -1,3 +1,6 @@
+packages:
+  - examples/*
+
 # The hook manager is installed by the `prepare` script, not by its own postinstall.
 allowBuilds:
   lefthook: false

@@ -1,5 +1,12 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 100,
-  "ignorePatterns": ["dist", "coverage", "pnpm-lock.yaml"]
+  "ignorePatterns": [
+    "dist",
+    "coverage",
+    "examples/.built",
+    "**/.next",
+    "**/next-env.d.ts",
+    "pnpm-lock.yaml"
+  ]
 }

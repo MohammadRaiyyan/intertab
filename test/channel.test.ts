@@ -24,6 +24,10 @@ function createWire() {
   return { transport, sent, opened, close, deliver };
 }
 
+function isGreeting(message: unknown): boolean {
+  return message === "hello";
+}
+
 describe("openChannel", () => {
   it("opens the transport under the channel name", () => {
     const wire = createWire();
@@ -168,8 +172,58 @@ describe("openChannel", () => {
     }
 
     expect(thrown).toBeInstanceOf(AggregateError);
-    expect((thrown as AggregateError).message).toBe("Several channel listeners threw.");
+    expect((thrown as AggregateError).message).toBe("Several listeners threw.");
     expect((thrown as AggregateError).errors).toEqual([first, second]);
+  });
+
+  describe("with an accept guard", () => {
+    it("shows the guard exactly what arrived", () => {
+      const wire = createWire();
+      const accept = vi.fn<(message: unknown) => boolean>(() => true);
+      openChannel<string>("session", { transport: wire.transport, accept });
+
+      wire.deliver({ from: "another-tab", data: { shape: "unknown" } });
+
+      expect(accept).toHaveBeenCalledExactlyOnceWith({ shape: "unknown" });
+    });
+
+    it("delivers what the guard accepts", () => {
+      const wire = createWire();
+      const channel = openChannel<string>("session", {
+        transport: wire.transport,
+        accept: isGreeting,
+      });
+      const listener = vi.fn<Listener<string | undefined>>();
+      channel.subscribe(listener);
+
+      wire.deliver({ from: "another-tab", data: "hello" });
+
+      expect(listener).toHaveBeenCalledExactlyOnceWith("hello", { from: "another-tab" });
+    });
+
+    it("drops what the guard rejects", () => {
+      const wire = createWire();
+      const channel = openChannel<string>("session", {
+        transport: wire.transport,
+        accept: isGreeting,
+      });
+      const listener = vi.fn<Listener<string | undefined>>();
+      channel.subscribe(listener);
+
+      wire.deliver({ from: "another-tab", data: { kind: "from-an-older-build" } });
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it("does not consult the guard about this tab's own messages", () => {
+      const wire = createWire();
+      const accept = vi.fn<(message: unknown) => boolean>(() => true);
+      openChannel<string>("session", { transport: wire.transport, accept });
+
+      wire.deliver({ from: tabId, data: "hello" });
+
+      expect(accept).not.toHaveBeenCalled();
+    });
   });
 
   describe("once closed", () => {

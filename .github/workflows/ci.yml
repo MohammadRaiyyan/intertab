@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    name: Format, lint, types, coverage, build, package, size
+    name: Format, lint, build, types, coverage, package, size
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,7 +48,7 @@ jobs:
   browser:
     name: Real tabs in ${{ matrix.browser }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -62,7 +62,24 @@ jobs:
 
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
 
+      # Builds the package and every framework example, then runs the core,
+      # feature, example and dashboard-flow specs in this browser.
       - run: pnpm run test:browser --project=${{ matrix.browser }}
+
+  next:
+    name: Next.js example
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: pnpm run test:next
 
   mutation:
     name: Mutation testing

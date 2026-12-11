@@ -10,5 +10,5 @@
     // Written for `window.postMessage`; `BroadcastChannel.postMessage` takes no target origin.
     "unicorn/require-post-message-target-origin": "off"
   },
-  "ignorePatterns": ["dist", "coverage"]
+  "ignorePatterns": ["dist", "coverage", "examples/.built", "**/.next", "**/next-env.d.ts"]
 }

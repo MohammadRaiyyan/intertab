@@ -5,6 +5,8 @@ const ORIGIN = "http://127.0.0.1:4173";
 
 export default defineConfig({
   testDir: "e2e",
+  // The Next.js example runs under its own config and server.
+  testIgnore: "next.spec.ts",
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 1 : 0,

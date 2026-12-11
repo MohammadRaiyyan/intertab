@@ -54,7 +54,14 @@ function stubWindow() {
   const writes: string[] = [];
   const events = new EventTarget();
 
+  const reads: string[] = [];
+
   const storage = {
+    getItem: (key: string): string | null => {
+      reads.push(key);
+
+      return items.get(key) ?? null;
+    },
     setItem: (key: string, value: string): void => {
       items.set(key, value);
       writes.push(value);
@@ -72,7 +79,7 @@ function stubWindow() {
     events.dispatchEvent(Object.assign(new Event("storage"), { storageArea: storage, ...init }));
   };
 
-  return { items, writes, fire };
+  return { items, writes, reads, fire };
 }
 
 afterEach(() => {
@@ -134,6 +141,14 @@ describe("storageTransport", () => {
 
     expect(window.writes).toEqual(['{"from":"a","data":1}']);
     expect(window.items.size).toBe(0);
+  });
+
+  it("reads its key once on opening, without which WebKit never delivers the events", () => {
+    const window = stubWindow();
+
+    storageTransport("session", () => {});
+
+    expect(window.reads).toEqual(["intertab:session"]);
   });
 
   it("receives packets written by another tab", () => {

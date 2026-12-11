@@ -1,0 +1,14 @@
+{
+  "name": "intertab-example-react-19-tanstack",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tanstack/react-query": "^5.102.8",
+    "@tanstack/react-router": "^1.170.32",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "intertab": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

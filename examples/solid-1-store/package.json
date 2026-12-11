@@ -1,0 +1,9 @@
+{
+  "name": "intertab-example-solid-1-store",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "intertab": "workspace:*",
+    "solid-js": "^1.9.20"
+  }
+}

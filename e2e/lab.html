@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>intertab lab</title>
+  </head>
+  <body>
+    <script type="module">
+      import * as core from "/dist/index.js";
+      import * as leader from "/dist/leader.js";
+      import * as lock from "/dist/lock.js";
+      import * as request from "/dist/request.js";
+      import * as shared from "/dist/shared.js";
+      import * as frames from "/dist/window.js";
+
+      // Every module of the package, plus a place for a test to keep things
+      // between one `evaluate` call and the next.
+      window.lab = { core, leader, lock, request, shared, frames, state: {} };
+    </script>
+  </body>
+</html>
