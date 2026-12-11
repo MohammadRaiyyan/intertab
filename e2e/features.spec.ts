@@ -9,6 +9,10 @@ declare global {
       request: typeof import("../src/request.ts");
       shared: typeof import("../src/shared.ts");
       frames: typeof import("../src/window.ts");
+      store: {
+        get: (key: string) => Promise<unknown>;
+        set: (key: string, value: unknown) => Promise<void>;
+      };
       state: Record<string, unknown>;
     };
   }
@@ -226,15 +230,15 @@ test.describe("locks", () => {
       tabs.map((tab) =>
         tab.evaluate(() =>
           window.lab.lock.runExclusive("counter", async () => {
-            const before = Number(localStorage.getItem("counter") ?? 0);
+            const before = ((await window.lab.store.get("counter")) as number | undefined) ?? 0;
             await new Promise((resolve) => setTimeout(resolve, 50));
-            localStorage.setItem("counter", String(before + 1));
+            await window.lab.store.set("counter", before + 1);
           }),
         ),
       ),
     );
 
-    expect(await tabs[0]?.evaluate(() => localStorage.getItem("counter"))).toBe("3");
+    expect(await tabs[0]?.evaluate(() => window.lab.store.get("counter"))).toBe(3);
   });
 
   test("work guarded by a check runs once, however many tabs ask at the same moment", async ({
@@ -247,16 +251,15 @@ test.describe("locks", () => {
       tabs.map((tab) =>
         tab.evaluate(() =>
           window.lab.lock.runExclusive("refresh", async () => {
-            const fresh = localStorage.getItem("token");
-            if (fresh !== null) return fresh;
+            const fresh = await window.lab.store.get("token");
+            if (fresh !== undefined) return fresh;
 
-            localStorage.setItem(
-              "refreshes",
-              String(Number(localStorage.getItem("refreshes")) + 1),
-            );
+            const refreshes =
+              ((await window.lab.store.get("refreshes")) as number | undefined) ?? 0;
+            await window.lab.store.set("refreshes", refreshes + 1);
             await new Promise((resolve) => setTimeout(resolve, 100));
             const token = `token from ${window.lab.core.tabId}`;
-            localStorage.setItem("token", token);
+            await window.lab.store.set("token", token);
 
             return token;
           }),
@@ -265,6 +268,6 @@ test.describe("locks", () => {
     );
 
     expect(new Set(tokens).size).toBe(1);
-    expect(await tabs[0]?.evaluate(() => localStorage.getItem("refreshes"))).toBe("1");
+    expect(await tabs[0]?.evaluate(() => window.lab.store.get("refreshes"))).toBe(1);
   });
 });

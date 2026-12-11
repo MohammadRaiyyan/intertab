@@ -199,11 +199,11 @@ await runExclusive("outbox", async () => {
 });
 ```
 
-To do something **once** rather than once per tab, look again after getting the lock — the tab before you may have just done it. This is how to refresh a token that expires in five tabs at the same instant:
+To do something **once** rather than once per tab, look again after getting the lock — the tab before you may have just done it. Look somewhere every tab reads consistently, such as IndexedDB or your server; `localStorage` can lag a moment behind another tab's write. This is how to refresh a token that expires in five tabs at the same instant:
 
 ```ts
 const token = await runExclusive("refresh-token", async () => {
-  const stored = readToken();
+  const stored = await readToken();
   if (isFresh(stored)) return stored; // another tab refreshed it while this one waited
 
   return refreshToken();
@@ -387,6 +387,7 @@ To hear what your code posts, listen on a raw `BroadcastChannel` the same way an
 - **Keep messages JSON-friendly** if you support browsers that need the storage fallback. `Date`, `Map` and friends survive `BroadcastChannel` but not `localStorage`.
 - **Same origin only**, except through `windowTransport`. The browser scopes `BroadcastChannel` and `localStorage` to the origin.
 - **Server rendering is safe.** Opening a channel or a shared value at module scope on the server does not throw and does not keep the process alive. Call `electLeader` from client code only.
+- **Put what the receiver needs in the message.** A message can arrive before the receiving tab can see what the sender just wrote to `localStorage` or a cookie; browsers sync those between tabs a moment later. Do not post "go and re-read storage".
 - **Delivery is best-effort.** A message reaches the tabs that are open and listening when it is posted. For state a later tab must see, use `shareValue`.
 
 ## Browser support

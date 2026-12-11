@@ -73,6 +73,10 @@ function useAdoptCompanyChange(showNotice: (notice: string) => void): void {
   useEffect(() => {
     const channel = openChannel<CompanyChange>("example:company", { accept: isCompanyChange });
     channel.subscribe((change) => {
+      // The message can arrive before the browser shows this tab the other
+      // tab's write to storage, so act on what the message says.
+      localStorage.setItem(COMPANY, change.companyName);
+
       void router
         .navigate({ to: "/" })
         .then(() => Promise.all([queryClient.resetQueries(), router.invalidate()]));
