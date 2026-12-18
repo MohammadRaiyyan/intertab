@@ -88,7 +88,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^4.11.0",
     "lefthook": "^2.3.2",
-    "oxfmt": "^0.82.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.97.0",
     "publint": "^0.3.25",
     "size-limit": "^14.3.0",
