@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "intertab": "workspace:*",
-    "solid-js": "^1.9.20"
+    "solid-js": "^2.0.6"
   }
 }
